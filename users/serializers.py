@@ -1,6 +1,7 @@
 """Serializers for the users app."""
 
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 
 from rest_framework.exceptions import ValidationError
@@ -102,6 +103,10 @@ class ProfileSerializer(ModelSerializer):
         if users.exclude(id=self.context['request'].user.id).exists():
             from rest_framework.exceptions import ValidationError
             raise ValidationError('This username is already taken.')
+        return value
+
+    def validate_password(self, value: str) -> str:
+        validate_password(value, self.context['request'].user)
         return value
 
     class Meta:

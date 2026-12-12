@@ -53,7 +53,7 @@ class Migration(migrations.Migration):
             model_name='chapter',
             name='views',
             field=models.PositiveIntegerField(
-                db_default=models.Value(0), db_index=True,
+                db_default=0, db_index=True,
                 editable=False, help_text='The total views of the chapter.'
             )
         ),
@@ -70,7 +70,7 @@ class Migration(migrations.Migration):
             model_name='page',
             name='position',
             field=models.CharField(
-                default='center', max_length=1,
+                default='c', max_length=1,
                 help_text='Use "center" for webtoons and spreads.',
                 choices=[('l', 'left'), ('r', 'right'), ('c', 'center')]
             ),

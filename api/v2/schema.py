@@ -15,12 +15,15 @@ from rest_framework.serializers import (
 
 if TYPE_CHECKING:  # pragma: no cover
     from rest_framework.request import Request
+    from rest_framework.viewsets import ViewSet
 
 
 class OpenAPISchema(AutoSchema):
     """Custom OpenAPI schema class."""
     header_regex = regex(r'^\* [a-z]+:')
     variable_regex = regex(r'{([^}]+)}')
+    if TYPE_CHECKING:  # pragma: no cover
+        view: ViewSet  # type: ignore
 
     def map_field(self, field: Any) -> dict:
         # map serializers to their $refs

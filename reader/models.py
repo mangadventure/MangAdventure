@@ -400,11 +400,11 @@ class Chapter(models.Model):
                 name='unique_chapter_number'
             ),
             models.CheckConstraint(
-                check=Q(number__gte=0),
+                condition=Q(number__gte=0),
                 name='chapter_number_positive'
             ),
             models.CheckConstraint(
-                check=Q(volume__isnull=True) | Q(volume__gt=0),
+                condition=Q(volume__isnull=True) | Q(volume__gt=0),
                 name='volume_number_positive'
             )
         )
@@ -778,7 +778,7 @@ class Page(models.Model):
         ordering = ('chapter', 'number')
         constraints = (
             models.CheckConstraint(
-                check=Q(number__gte=1),
+                condition=Q(number__gte=1),
                 name='page_number_nonzero'
             ),
         )

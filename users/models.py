@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime as dt, timezone as tz
-from hashlib import blake2b
 from pathlib import PurePath
 from secrets import token_hex
 
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 from django.urls import reverse
@@ -73,11 +71,7 @@ class UserProfile(models.Model):
     def save(self, *args, **kwargs):
         """Save the current instance."""
         if not self.token:
-            data = f'{self.user.username}:{self.user.password}'
-            self.token = blake2b(
-                data.encode(), digest_size=16,
-                key=settings.SECRET_KEY.encode()
-            ).hexdigest()
+            self.token = token_hex(16)
         super().save(*args, **kwargs)
 
     def delete(self, using: str | None = None,

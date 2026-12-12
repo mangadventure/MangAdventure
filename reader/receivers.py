@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.conf import settings
 from django.contrib.redirects.models import Redirect
 from django.contrib.sites.models import Site
 from django.core.cache import cache
+from django.core.cache.utils import make_template_fragment_key
 from django.core.handlers.wsgi import WSGIHandler
 from django.core.signals import request_started
-from django.db.models import signals
+from django.db.models import Model, signals
 from django.dispatch import receiver
 from django.http.request import QueryDict
 from django.urls.base import resolve
@@ -21,6 +22,17 @@ from .models import Chapter, Page, Series
 
 if TYPE_CHECKING:  # pragma: no cover
     from os import PathLike
+
+
+def _clear_cache(*slugs: str):
+    keys = [
+        'reader.directory',
+        make_template_fragment_key('series_list'),
+        make_template_fragment_key('releases')
+    ]
+    for slug in slugs:
+        keys.extend((f'reader.series.{slug}', f'reader.chapters.{slug}'))
+    cache.delete_many(keys)
 
 
 def _move(old_dir: PathLike, new_dir: PathLike):
@@ -52,6 +64,7 @@ def redirect_series(sender: type[Series], instance: Series, **kwargs):
             current.slug == instance.slug == slugify(current.title):
         instance.slug = slugify(instance.title)
     if current.slug != instance.slug:
+        instance._old_slug = current.slug  # type: ignore
         old_path = current.get_absolute_url()
         old_dir = current.get_directory()
         new_path = instance.get_absolute_url()
@@ -69,13 +82,13 @@ def redirect_series(sender: type[Series], instance: Series, **kwargs):
             for site_id in Site.objects.values_list('id', flat=True)
         ])
         _move(old_dir, new_dir)
-        instance.cover = instance.cover.name.replace(
+        instance.cover = cast(str, instance.cover.name).replace(
             str(old_dir), str(new_dir)
         )
         for chapter in instance.chapters.prefetch_related('pages').all():
             pages = chapter.pages.all()
             for page in pages:
-                page.image = page.image.name.replace(
+                page.image = cast(str, page.image.name).replace(
                     str(old_dir), str(new_dir)
                 )
             Page.objects.bulk_update(pages, ('image',))
@@ -129,20 +142,62 @@ def complete_series(sender: type[Chapter], instance: Chapter, **kwargs):
         instance.series.save(update_fields=('status',))  # type: ignore
 
 
+@receiver(signals.post_delete, sender=Chapter)
 @receiver(signals.post_save, sender=Chapter)
-def clear_chapter_cache(sender: type[Chapter], instance:
-                        Chapter, created: bool, **kwargs):
+def clear_chapter_cache(sender: type[Chapter],
+                        instance: Chapter, **kwargs):
     """
-    Receive a signal when a chapter has been saved.
+    Receive a signal when a chapter has been saved or deleted.
 
-    Delete the relevant cache keys
+    Delete the cached data of its series.
 
     :param sender: The model class that sent the signal.
     :param instance: The instance of the model.
-    :param created: Whether a new instance was created.
     """
-    if created:
-        cache.delete(f'reader.chapters.{instance.series.slug}')
+    _clear_cache(instance.series.slug)
+
+
+@receiver(signals.post_delete, sender=Series)
+@receiver(signals.post_save, sender=Series)
+def clear_series_cache(sender: type[Series], instance: Series, **kwargs):
+    """
+    Receive a signal when a series has been saved or deleted.
+
+    Delete its cached data, and the cached data
+    of its previous slug if the slug has changed.
+
+    :param sender: The model class that sent the signal.
+    :param instance: The instance of the model.
+    """
+    if old_slug := getattr(instance, '_old_slug', None):
+        _clear_cache(instance.slug, old_slug)
+    else:
+        _clear_cache(instance.slug)
+
+
+@receiver(signals.m2m_changed, sender=Series.authors.through)
+@receiver(signals.m2m_changed, sender=Series.artists.through)
+@receiver(signals.m2m_changed, sender=Series.categories.through)
+def clear_series_m2m_cache(sender: type[Model], instance: Model, action: str,
+                           pk_set: set[int] | None, **kwargs):
+    """
+    Receive a signal when the authors, artists,
+    or categories of a series have been changed.
+
+    Delete the cached data of the affected series.
+
+    :param sender: The intermediate model class of the relation.
+    :param instance: The instance whose relation was changed.
+    :param action: The type of the change.
+    :param pk_set: The primary keys of the related objects.
+    """
+    if not action.startswith('post_'):
+        return
+    if isinstance(instance, Series):
+        _clear_cache(instance.slug)
+    elif pk_set:
+        series = Series.objects.filter(pk__in=pk_set)
+        _clear_cache(*series.values_list('slug', flat=True))
 
 
 # TODO: figure out how to test this
@@ -187,6 +242,7 @@ def track_view(sender: type[WSGIHandler], environ:
 
 
 __all__ = [
-    'redirect_series', 'complete_series',
-    'move_chapter', 'track_view', 'clear_chapter_cache'
+    'redirect_series', 'complete_series', 'move_chapter',
+    'clear_chapter_cache', 'clear_series_cache',
+    'clear_series_m2m_cache', 'track_view'
 ]

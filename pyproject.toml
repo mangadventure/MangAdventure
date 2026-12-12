@@ -11,7 +11,7 @@ classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Environment :: Web Environment",
   "Framework :: Django",
-  "Framework :: Django :: 5.0",
+  "Framework :: Django :: 5.2",
   "Intended Audience :: Other Audience",
   "License :: OSI Approved :: MIT License",
   "Natural Language :: English",
@@ -22,15 +22,16 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Internet :: WWW/HTTP :: Dynamic Content :: Content Management System",
 ]
 keywords = ["manga", "scanlation", "reader"]
 dynamic = ["version", "readme"]
 dependencies = [
-  "django~=5.1.4",
-  "djangorestframework>=3.15",
-  "django-allauth[socialaccount]~=65.3",
+  "django~=5.2",
+  "djangorestframework~=3.16.1",
+  "django-allauth[socialaccount]~=65.3.1",
   "pillow>=11.1",
   # because asottile is a jackass
   # https://github.com/sass/libsass-python/pull/400
@@ -40,15 +41,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "django-stubs>=5.1",
-  "djangorestframework-stubs>=3.15",
+  "django-stubs~=5.2.9",
+  "djangorestframework-stubs~=3.16.9",
   "flake8~=7.1",
   # because asottile is a jackass, again
   # https://github.com/PyCQA/flake8/issues/234
   "flake8-pyproject>=1.2",
   "isort>=5.13",
   "bandit~=1.8",
-  "mypy~=1.14",
+  "mypy~=1.19.1",
   "pytest~=8.3",
   "pytest-cov>=6.0",
   "pytest-django>=4.9"
@@ -63,8 +64,8 @@ pgsql = ["psycopg>=3.2"]
 redis = ["redis>=5.2"]
 valkey = ["valkey>=6.0"]
 memc = ["pylibmc>=1.6"]
-csp = ["django-csp>=3.8"]
-sentry = ["sentry-sdk>=2.19"]
+csp = ["django-csp~=3.8"]
+sentry = ["sentry-sdk~=2.19"]
 debug = ["django-debug-toolbar>=4.4"]
 uwsgi = ["uwsgi~=2.0"]
 
@@ -161,9 +162,10 @@ exclude_dirs = [
 ]
 skips = [
   "B104", # 0.0.0.0 is only used in debug mode
+  "B105", # reset_password is set to a function
   "B301", # pickled data is verified with HMAC
   "B314", # xml parse is safe with expat>=2.4.1
-  "B403", # pickled data is verified with HMAC
+  "B403", # covered by B301 (pickle)
   "B405", # covered by B314 (xml parse)
   "B703", # covered by B308 (mark_safe)
 ]

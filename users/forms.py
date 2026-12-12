@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from django import forms
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 
 from allauth.account.adapter import get_adapter
@@ -97,14 +98,14 @@ class UserProfileForm(forms.ModelForm):
     )
     #: The new password of the user.
     new_password1 = forms.CharField(
-        min_length=8, label='New password',
+        min_length=8, max_length=128, label='New password',
         widget=forms.PasswordInput(attrs={
             'placeholder': 'New password'
         }), required=False
     )
     #: The new password of the user again.
     new_password2 = forms.CharField(
-        min_length=8, label='Confirm new password',
+        min_length=8, max_length=128, label='Confirm new password',
         widget=forms.PasswordInput(attrs={
             'placeholder': 'Confirm new password'
         }), required=False
@@ -180,12 +181,15 @@ class UserProfileForm(forms.ModelForm):
 
         :return: The new password if valid.
 
-        :raises ValidationError: If the passwords don't match.
+        :raises ValidationError: If the passwords don't match
+                                 or the password is invalid.
         """
         password1 = self.cleaned_data.get('new_password1')
         password2 = self.cleaned_data.get('new_password2')
         if password1 != password2:
             raise forms.ValidationError("The passwords don't match!")
+        if password2:
+            validate_password(password2, self.instance.user)
         return cast(str, password2)
 
     def clean_curr_password(self) -> str:

@@ -6,7 +6,7 @@ from io import BytesIO
 from json import dumps
 from typing import TYPE_CHECKING
 
-from django.contrib.auth import logout
+from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.messages import error, info
@@ -152,6 +152,9 @@ class EditUser(TemplateView):
         )
         if form.is_valid():
             form.save()
+            if form.cleaned_data.get('new_password2'):
+                update_session_auth_hash(request, self.profile.user)
+                info(request, 'Your password has been changed.')
             email = form.cleaned_data['email']
             if request.user.email != email:  # type: ignore
                 EmailAddress.objects.add_email(

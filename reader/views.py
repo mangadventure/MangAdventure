@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.cache import cache
 from django.db.models import Count, F, Prefetch, Q
@@ -48,6 +48,43 @@ def _latest(request: HttpRequest, slug: str | None = None,
         return None
 
 
+def _directory() -> list[Series]:
+    now = tz.now()
+    chapters = Chapter.objects.defer(
+        'file', 'views', 'modified'
+    ).filter(published__lte=now).order_by('-published')
+    groups = Group.objects.only('name')
+    q = Q(chapters__published__lte=now)
+    return list(Series.objects.alias(
+        chapter_count=Count('chapters', filter=q)
+    ).filter(chapter_count__gt=0).prefetch_related(
+        Prefetch('chapters', queryset=chapters),
+        Prefetch('chapters__groups', queryset=groups)
+    ).distinct().order_by('title').only(
+        'title', 'slug', 'format', 'cover'
+    ).exclude(licensed=True))
+
+
+def _series(slug: str) -> dict[str, Any]:
+    qs = Chapter.objects.filter(published__lte=tz.now()).order_by(
+        'series', F('volume').asc(nulls_last=True), 'number'
+    ).reverse().defer('file', 'views', 'modified')
+    groups = Group.objects.only('name')
+    series = Series.objects.prefetch_related(
+        Prefetch('chapters', queryset=qs),
+        Prefetch('chapters__groups', queryset=groups),
+        Prefetch('authors'), Prefetch('artists')
+    ).defer('manager').get(slug=slug)
+    return {
+        'series': series,
+        'chapters': None if series.licensed else list(series.chapters.all()),
+        'tags': list(series.categories.values_list('name', flat=True)),
+        'authors': list(series.authors.all()),
+        'artists': list(series.artists.all()),
+        'aliases': series.aliases.names()  # type: ignore
+    }
+
+
 def _cbz_etag(request: HttpRequest, slug: str, vol: int, num: float) -> str:
     return 'W/"%x"' % (hash(f'{slug}-{vol}-{num}.cbz') & (1 << 64) - 1)
 
@@ -62,20 +99,9 @@ def directory(request: HttpRequest) -> HttpResponse:
 
     :return: A response with the rendered ``all_series.html`` template.
     """
-    now = tz.now()
-    chapters = Chapter.objects.defer(
-        'file', 'views', 'modified'
-    ).filter(published__lte=now).order_by('-published')
-    groups = Group.objects.only('name')
-    q = Q(chapters__published__lte=now)
-    series = list(Series.objects.alias(
-        chapter_count=Count('chapters', filter=q)
-    ).filter(chapter_count__gt=0).prefetch_related(
-        Prefetch('chapters', queryset=chapters),
-        Prefetch('chapters__groups', queryset=groups)
-    ).distinct().order_by('title').only(
-        'title', 'slug', 'format', 'cover'
-    ).exclude(licensed=True))
+    series = cast(list[Series], cache.get_or_set(
+        'reader.directory', _directory, 600
+    ))
     uri = request.build_absolute_uri(request.path)
     crumbs = jsonld.breadcrumbs([('Reader', uri)])
     library = jsonld.carousel([s.get_absolute_url() for s in series])
@@ -103,18 +129,12 @@ def series(request: HttpRequest, slug: str) -> HttpResponse:
     :raises Http404: If there is no series with the specified ``slug``.
     """
     try:
-        qs = Chapter.objects.filter(published__lte=tz.now()).order_by(
-            'series', F('volume').asc(nulls_last=True), 'number'
-        ).reverse().defer('file', 'views', 'modified')
-        groups = Group.objects.only('name')
-        series = Series.objects.prefetch_related(
-            Prefetch('chapters', queryset=qs),
-            Prefetch('chapters__groups', queryset=groups),
-            Prefetch('authors'), Prefetch('artists')
-        ).defer('manager').get(slug=slug)
+        data = cast(dict[str, Any], cache.get_or_set(
+            f'reader.series.{slug}', lambda: _series(slug), 1800
+        ))
     except Series.DoesNotExist as e:
         raise Http404 from e
-    chapters = None if series.licensed else list(series.chapters.all())
+    series, chapters = data['series'], data['chapters']
     if not series.licensed and not chapters:
         return render(request, 'error.html', {
             'error_message': 'Sorry. This series is not yet available.',
@@ -129,10 +149,8 @@ def series(request: HttpRequest, slug: str) -> HttpResponse:
         ('Reader', request.build_absolute_uri(p_url)),
         (series.title, uri)
     ])
-    tags = list(series.categories.values_list('name', flat=True))
-    authors = list(series.authors.all())
-    artists = list(series.artists.all())
-    aliases = series.aliases.names()  # type: ignore
+    tags, aliases = data['tags'], data['aliases']
+    authors, artists = data['authors'], data['artists']
     book = jsonld.schema('Book', {
         'url': uri,
         'name': series.title,
@@ -189,7 +207,7 @@ def chapter_page(request: HttpRequest, slug: str, vol: int,
         raise Http404('Page number must be positive')
     chapters = cache.get_or_set(
         f'reader.chapters.{slug}',
-        list(Chapter.objects.filter(
+        lambda: list(Chapter.objects.filter(
             series__slug=slug,
             series__licensed=False,
             published__lte=tz.now()

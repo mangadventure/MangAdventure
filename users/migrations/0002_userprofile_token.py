@@ -1,17 +1,12 @@
-from hashlib import blake2b
+from secrets import token_hex
 
-from django.conf import settings
 from django.db import migrations, models
 
 
 def populate_tokens(apps, schema_editor):
     user_profile = apps.get_model('users', 'UserProfile')
-    for p in (profiles := user_profile.objects.select_related('user')):
-        data = f'{p.user.username}:{p.user.password}'
-        p.token = blake2b(
-            data.encode(), digest_size=16,
-            key=settings.SECRET_KEY.encode()
-        ).hexdigest()
+    for p in (profiles := user_profile.objects.only('id')):
+        p.token = token_hex(16)
     user_profile.objects.bulk_update(profiles, ('token',))
 
 

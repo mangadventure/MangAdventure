@@ -104,6 +104,9 @@ class ProfileViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin,
         profile: UserProfile = serializer.instance   # type: ignore
         # update the underlying user first
         if fields := data.pop('user', None):
+            if password := fields.pop('password', None):
+                profile.user.set_password(password)
+                fields['password'] = profile.user.password
             for k, v in fields.items():
                 setattr(profile.user, k, v)
             profile.user.save(update_fields=list(fields))

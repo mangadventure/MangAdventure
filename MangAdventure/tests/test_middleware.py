@@ -20,6 +20,11 @@ class TestBaseMiddleware(MangadvTestBase):
         r = self.bot.get(reverse('index'))
         assert r.status_code == 403
 
+    def test_bots(self):
+        # implicit string concatenation would merge these entries
+        assert 'EmailSiphon' in BOTS
+        assert 'emailspider' in BOTS
+
     def test_early_data(self):
         r = self.client.post(reverse('index'), HTTP_EARLY_DATA='1')
         assert r.status_code == 425

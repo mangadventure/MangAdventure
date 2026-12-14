@@ -21,7 +21,7 @@ BOTS = [
     'Educate Search',
     'efp@gmx.net',
     'EmailCollector',
-    'EmailSiphon'
+    'EmailSiphon',
     'emailspider',
     'EmailWolf',
     'ExtractorPro',
